@@ -1,0 +1,192 @@
+// Modelo de dados da Caderneta.
+// Convenções: valores em CENTAVOS (Int), datas de compra como DATE, nomes de tabela em snake_case.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Banco {
+  nubank
+  itau
+  inter
+  bradesco
+  santander
+  c6
+  caixa
+  bb
+  outro
+}
+
+enum FormatoExtrato {
+  csv
+  ofx
+  pdf
+}
+
+enum StatusExtrato {
+  processando
+  em_revisao
+  concluido
+  erro
+}
+
+model Usuario {
+  id        String   @id @default(uuid()) @db.Uuid
+  nome      String
+  email     String   @unique
+  senhaHash String   @map("senha_hash")
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  sessoes    Sessao[]
+  cartoes    Cartao[]
+  categorias Categoria[]
+  regras     RegraCategoria[]
+  extratos   Extrato[]
+  transacoes Transacao[]
+  metas      Meta[]
+
+  @@map("usuarios")
+}
+
+/// Refresh tokens ativos. Guardamos só o hash; o token em si fica com o cliente.
+model Sessao {
+  id         String    @id @default(uuid()) @db.Uuid
+  usuarioId  String    @map("usuario_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiraEm   DateTime  @map("expira_em")
+  revogadaEm DateTime? @map("revogada_em")
+  criadoEm   DateTime  @default(now()) @map("criado_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("sessoes")
+}
+
+model Cartao {
+  id             String   @id @default(uuid()) @db.Uuid
+  usuarioId      String   @map("usuario_id") @db.Uuid
+  apelido        String
+  banco          Banco
+  finalCartao    String   @map("final_cartao") @db.Char(4)
+  diaFechamento  Int      @map("dia_fechamento")
+  diaVencimento  Int      @map("dia_vencimento")
+  limiteCentavos Int?     @map("limite_centavos")
+  criadoEm       DateTime @default(now()) @map("criado_em")
+
+  usuario    Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  extratos   Extrato[]
+  transacoes Transacao[]
+
+  @@index([usuarioId])
+  @@map("cartoes")
+}
+
+/// usuarioId nulo = categoria padrão, disponível para todo mundo.
+model Categoria {
+  id        String  @id @default(uuid()) @db.Uuid
+  usuarioId String? @map("usuario_id") @db.Uuid
+  nome      String
+  cor       String?
+
+  usuario    Usuario?         @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  transacoes Transacao[]
+  regras     RegraCategoria[]
+  metas      Meta[]
+
+  @@unique([usuarioId, nome])
+  @@map("categorias")
+}
+
+/// "Sempre que a descrição contiver X, use a categoria Y". Criada quando o usuário categoriza na revisão.
+model RegraCategoria {
+  id          String   @id @default(uuid()) @db.Uuid
+  usuarioId   String   @map("usuario_id") @db.Uuid
+  /// Texto normalizado (maiúsculo, sem acento) procurado na descrição.
+  contem      String
+  categoriaId String   @map("categoria_id") @db.Uuid
+  criadoEm    DateTime @default(now()) @map("criado_em")
+
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  categoria Categoria @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, contem])
+  @@map("regras_categoria")
+}
+
+model Extrato {
+  id                  String         @id @default(uuid()) @db.Uuid
+  usuarioId           String         @map("usuario_id") @db.Uuid
+  cartaoId            String         @map("cartao_id") @db.Uuid
+  nomeArquivo         String         @map("nome_arquivo")
+  /// Caminho do arquivo no storage (S3/MinIO).
+  chaveArquivo        String         @map("chave_arquivo")
+  formato             FormatoExtrato
+  status              StatusExtrato  @default(processando)
+  /// "2026-12"
+  mesReferencia       String?        @map("mes_referencia") @db.Char(7)
+  totalLancamentos    Int            @default(0) @map("total_lancamentos")
+  duplicadosIgnorados Int            @default(0) @map("duplicados_ignorados")
+  totalCentavos       Int            @default(0) @map("total_centavos")
+  erro                String?
+  criadoEm            DateTime       @default(now()) @map("criado_em")
+  confirmadoEm        DateTime?      @map("confirmado_em")
+
+  usuario    Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  cartao     Cartao      @relation(fields: [cartaoId], references: [id], onDelete: Cascade)
+  transacoes Transacao[]
+
+  @@index([usuarioId, criadoEm])
+  @@map("extratos")
+}
+
+model Transacao {
+  id                String   @id @default(uuid()) @db.Uuid
+  usuarioId         String   @map("usuario_id") @db.Uuid
+  cartaoId          String   @map("cartao_id") @db.Uuid
+  extratoId         String?  @map("extrato_id") @db.Uuid
+  data              DateTime @db.Date
+  descricaoOriginal String   @map("descricao_original")
+  descricao         String
+  /// Positivo = gasto, negativo = estorno/crédito.
+  valorCentavos     Int      @map("valor_centavos")
+  categoriaId       String?  @map("categoria_id") @db.Uuid
+  parcelaAtual      Int?     @map("parcela_atual")
+  totalParcelas     Int?     @map("total_parcelas")
+  /// Impressão digital da compra (data + valor + descrição + ocorrência) para não importar duas vezes.
+  hash              String
+  /// Falso enquanto o extrato está em revisão.
+  confirmada        Boolean  @default(true)
+  criadoEm          DateTime @default(now()) @map("criado_em")
+
+  usuario   Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  cartao    Cartao     @relation(fields: [cartaoId], references: [id], onDelete: Cascade)
+  extrato   Extrato?   @relation(fields: [extratoId], references: [id], onDelete: Cascade)
+  categoria Categoria? @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
+
+  @@unique([cartaoId, hash])
+  @@index([usuarioId, data])
+  @@index([extratoId])
+  @@map("transacoes")
+}
+
+model Meta {
+  id             String @id @default(uuid()) @db.Uuid
+  usuarioId      String @map("usuario_id") @db.Uuid
+  categoriaId    String @map("categoria_id") @db.Uuid
+  /// "2026-12"
+  mes            String @db.Char(7)
+  limiteCentavos Int    @map("limite_centavos")
+
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  categoria Categoria @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, categoriaId, mes])
+  @@map("metas")
+}

@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+/* Tema "neon": fundo quase preto, linhas finas e verde neon só nos destaques. */
+@theme {
+  --color-fundo: #0b0d09;
+  --color-superficie: #151812;
+  --color-linha: #2a2f23;
+  --color-texto: #f1f4ea;
+  --color-apagado: #9aa28f;
+  --color-neon: #c6ff3d;
+  --color-alerta: #ff7a6b;
+
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-fundo text-texto font-sans antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-neon;
+  }
+}
+
+@utility numero {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rótulo de seção: mono, maiúsculo, espaçado. */
+@utility rotulo {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@utility campo {
+  min-height: 48px;
+  border-bottom: 1px solid var(--color-linha);
+  background: transparent;
+  color: var(--color-texto);
+  font-size: 16px;
+  &:focus {
+    outline: none;
+    border-color: var(--color-neon);
+  }
+}

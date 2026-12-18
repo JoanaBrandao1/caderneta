@@ -1,0 +1,40 @@
+# dependências e builds
+node_modules/
+dist/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# variáveis de ambiente (os .env.example vão para o repositório)
+.env
+.env.*
+!.env.example
+
+# cliente gerado pelo Prisma
+apps/api/src/generated/
+
+# Expo / React Native
+.expo/
+expo-env.d.ts
+apps/mobile/ios/
+apps/mobile/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# NUNCA suba fatura ou extrato de verdade.
+# Os arquivos de exemplo (com dados inventados) ficam em apps/api/test/fixtures/.
+*.ofx
+*.qfx
+fatura*.pdf
+extrato*.pdf
+fatura*.csv
+extrato*.csv
+uploads/
+!apps/api/test/fixtures/**
+
+# sistema
+.DS_Store
+*.log
